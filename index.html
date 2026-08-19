@@ -1,0 +1,471 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <!-- ============================================================================== -->
+    <!-- INTERFAZ GRÁFICA DEL DETECTOR DE BARRENOS (FRONT-END)                          -->
+    <!-- Este archivo maneja la vista del usuario, la subida de imágenes, el lienzo de  -->
+    <!-- dibujo (canvas) y la comunicación con el servidor (app.py).                    -->
+    <!-- ============================================================================== -->
+    
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Detector Pro - Minverso UI</title>
+    <!-- Importación de iconos (FontAwesome) para los botones -->
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    
+    <style>
+        /* ========================================================================== */
+        /* HOJA DE ESTILOS (CSS) - Define los colores, tamaños y estructura visual    */
+        /* ========================================================================== */
+        
+        /* --- 1. BASE --- */
+        /* Elimina márgenes por defecto, fondo oscuro, y evita que se seleccione texto por accidente */
+        body { margin: 0; padding: 0; background-color: #000; font-family: 'Segoe UI', Roboto, Helvetica, sans-serif; overflow: hidden; user-select: none; }
+        
+        /* --- 2. HUD (Heads-Up Display) --- */
+        /* Contenedor principal de la barra superior de herramientas */
+        .hud-container {
+            background-color: #1a1a1a;
+            height: 100px; 
+            width: 100%;
+            display: grid;
+            grid-template-columns: auto 1fr auto auto auto auto auto; 
+            border-bottom: 2px solid #000;
+            box-sizing: border-box;
+        }
+
+        /* --- 3. GRUPOS (CELDAS) --- */
+        /* Cada sección dentro del menú superior (Archivo, Vistas, Topografía, etc.) */
+        .hud-group {
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            padding: 0 15px;
+            border-right: 2px solid #444;
+            position: relative;
+            background: #222;
+        }
+        .hud-group:last-child { border-right: none; }
+
+        /* ESPACIADOR (Empuja todo a la derecha para separar el logo de los controles) */
+        .hud-spacer { background-color: #1a1a1a; border-right: 2px solid #444; }
+
+        /* --- LOGO GIGANTE --- */
+        .logo-box {
+            background-color: #151515;
+            padding: 0 25px; 
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-right: 2px solid #444;
+        }
+        .logo-minverso {
+            height: 90px; 
+            width: auto;
+            object-fit: contain;
+            filter: drop-shadow(0 0 5px rgba(255,255,255,0.15));
+        }
+
+        /* TÍTULOS DE SECCIÓN (Ej: "ARCHIVO", "TOPOGRAFÍA") */
+        .group-label {
+            font-size: 10px; color: #5dade2; text-transform: uppercase; font-weight: 700; letter-spacing: 0.5px; margin-bottom: 6px; display: flex; align-items: center; gap: 5px;
+        }
+
+        /* FILA DE CONTROLES (Agrupa botones e inputs horizontalmente) */
+        .control-row { display: flex; align-items: center; gap: 8px; height: 30px; }
+
+        /* --- 4. INPUTS Y BOTONES --- */
+        /* Estilos generales para campos de texto y botones */
+        .std-input, .btn { height: 28px; border-radius: 4px; font-size: 12px; border: 1px solid #444; display: flex; align-items: center; justify-content: center; }
+
+        /* Input Archivo y Selector Demo */
+        input[type="file"] { font-size: 11px; color: #ccc; width: 170px; }
+        input[type="file"]::file-selector-button { background: #eee; border: none; padding: 4px 8px; border-radius: 3px; font-weight: bold; cursor: pointer; margin-right: 8px; }
+        .demo-select { background: #111; color: #3498db; border: 1px solid #3498db; width: 90px; cursor: pointer; font-weight: bold; }
+
+        /* Slider de Confianza y Checkboxes */
+        input[type="range"] { width: 80px; height: 4px; accent-color: #3498db; cursor: pointer; }
+        .check-label { font-size: 11px; color: #ddd; display: flex; align-items: center; gap: 4px; cursor: pointer; }
+        input[type="checkbox"] { accent-color: #3498db; transform: scale(1.1); }
+
+        /* Inputs específicos de Topografía (Escala) */
+        .dark-input { background: #111; color: white; text-align: center; width: 40px; }
+        .dark-select { background: #111; color: white; width: 70px; }
+
+        /* Botones de Colores (Exportar, Guardar, etc.) */
+        .btn { cursor: pointer; color: white; font-weight: bold; padding: 0 12px; transition: 0.2s; gap: 5px; border: none; }
+        .btn:hover { filter: brightness(1.2); } /* Brillo al pasar el ratón */
+        .btn-red { background-color: #e74c3c; }
+        .btn-blue { background-color: #3498db; }
+        .btn-green { background-color: #27ae60; height: 36px; font-size: 13px; padding: 0 25px; }
+        .btn-undo { background-color: #555; width: 36px; padding: 0; height: 36px; }
+
+        /* --- 5. CANVAS Y AUTO-AJUSTE --- */
+        /* Contenedor que centra la imagen en la pantalla */
+        #canvas-container { 
+            width: 100%; 
+            height: calc(100vh - 100px); 
+            background: #0d0d0d; 
+            display: flex; 
+            justify-content: center; 
+            align-items: center; 
+            overflow: hidden; /* Evita que salgan barras de scroll */
+        }
+        
+        /* El lienzo donde se dibuja la imagen y los cuadros verdes */
+        #canvas {
+            /* ESTAS 2 LÍNEAS HACEN LA MAGIA DEL AUTO-AJUSTE */
+            max-width: 100%; 
+            max-height: 100%;
+            /* Le damos un toque estético con una sombra para separarlo del fondo negro */
+            box-shadow: 0 0 20px rgba(0,0,0,0.5);
+        }
+
+        /* Pantalla negra de carga ("Procesando imagen...") */
+        #loading { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.8); z-index: 999; display: none; justify-content: center; align-items: center; flex-direction: column; color: white; }
+        /* Pequeña caja de información que sigue al cursor del ratón */
+        #tooltip { position: absolute; background: rgba(0,0,0,0.9); border: 1px solid #555; color: white; padding: 5px 8px; border-radius: 4px; font-size: 11px; display: none; pointer-events: none; z-index: 100; }
+    </style>
+</head>
+<body>
+
+    <!-- Pantalla de carga superpuesta -->
+    <div id="loading">
+        <i class="fas fa-satellite-dish fa-spin" style="font-size: 40px; margin-bottom: 15px; color: #3498db;"></i>
+        <div>PROCESANDO IMAGEN...</div>
+    </div>
+    
+    <!-- Tooltip (globo de texto) para mostrar % de confianza -->
+    <div id="tooltip"></div>
+
+    <!-- BARRA SUPERIOR DE HERRAMIENTAS (HUD) -->
+    <div class="hud-container">
+        
+        <div class="logo-box">
+            <img src="/static/logo/logo.png" alt="Minverso" class="logo-minverso" onerror="this.src=''">
+        </div>
+
+        <div class="hud-spacer"></div>
+
+        <!-- Sección de carga de archivos -->
+        <div class="hud-group">
+            <div class="group-label"><i class="fas fa-folder-open"></i> ARCHIVO</div>
+            <div class="control-row">
+                <input type="file" id="imageInput" accept="image/*">
+                <select id="demoSelect" class="std-input demo-select">
+                    <option value="">Demos...</option>
+                    <option value="/static/demo1.jpg">Demo 1</option>
+                    <option value="/static/demo2.jpg">Demo 2</option>
+                </select>
+            </div>
+        </div>
+
+        <!-- Slider de sensibilidad de la IA -->
+        <div class="hud-group">
+            <div class="group-label"><i class="fas fa-robot"></i> IA SENS</div>
+            <div class="control-row">
+                <input type="range" id="confSlider" min="0.05" max="0.95" step="0.05" value="0.25">
+                <span id="confValue" style="font-size: 11px; color: #fff; width: 25px;">25%</span>
+            </div>
+        </div>
+
+        <!-- Checkboxes para mostrar IDs y Coordenadas -->
+        <div class="hud-group">
+            <div class="group-label"><i class="fas fa-eye"></i> VISTAS</div>
+            <div class="control-row" style="gap: 12px;">
+                <label class="check-label"><input type="checkbox" id="showId" checked> ID</label>
+                <label class="check-label"><input type="checkbox" id="showCoords"> XY</label>
+            </div>
+        </div>
+
+        <!-- Controles de exportación CSV y Escala Topográfica -->
+        <div class="hud-group">
+            <div class="group-label"><i class="fas fa-ruler-combined"></i> TOPOGRAFÍA</div>
+            <div class="control-row" style="justify-content: flex-start; gap: 10px;">
+                <input type="number" id="scaleInput" value="1" class="std-input dark-input" title="Escala">
+                <select id="originMode" class="std-input dark-select">
+                    <option value="auto">Auto</option>
+                    <option value="manual">Manual</option>
+                </select>
+                <!-- Botón de mira para fijar el origen (0,0) manualmente -->
+                <button class="btn btn-red" id="btnFijarZero" title="Fijar Cero"><i class="fas fa-crosshairs"></i></button>
+                <button class="btn btn-blue" id="btnExport">CSV</button>
+            </div>
+        </div>
+
+        <!-- Botones de Acción Final (Deshacer y Guardar/Entrenar) -->
+        <div class="hud-group">
+            <div class="control-row" style="height: 100%; align-items: center; gap: 10px;">
+                <button class="btn btn-undo" id="btnUndo" title="Deshacer"><i class="fas fa-undo"></i></button>
+                <button class="btn btn-green" id="btnSave"><i class="fas fa-save"></i> GUARDAR</button>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- ZONA DE DIBUJO DE LA IMAGEN -->
+    <div id="canvas-container">
+        <canvas id="canvas"></canvas>
+    </div>
+
+    <!-- ========================================================================== -->
+    <!-- LÓGICA JAVASCRIPT - Maneja la interactividad y conexión con Flask          -->
+    <!-- ========================================================================== -->
+    <script>
+        // Variables globales de estado
+        let currentImage = null; // Almacena la imagen cargada
+        let boxes = [];          // Lista de barrenos (cajas) detectados o creados
+        let historyStack = [];   // Historial para el botón "Deshacer"
+        let scale = 1.0;         // Escala de píxeles a metros
+        let origin = { x: 0, y: 0 }; // Coordenadas del punto topográfico (0,0)
+        let isSettingOrigin = false; // Bandera para saber si el usuario está fijando el punto 0
+        
+        // Elementos del DOM (HTML)
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        const tooltip = document.getElementById('tooltip');
+        const loading = document.getElementById('loading');
+
+        // Tamaño inicial del lienzo por defecto
+        canvas.width = 800; canvas.height = 600;
+
+        // -------------------------------------------------------------------------
+        // FUNCIÓN RENDER: Se encarga de redibujar la imagen y los cuadros verdes 
+        // cada vez que hay un cambio (se agrega o quita un barreno).
+        // -------------------------------------------------------------------------
+        function render() {
+            if (!currentImage) return;
+            // 1. Limpia el lienzo
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            // 2. Dibuja la foto de fondo
+            ctx.drawImage(currentImage, 0, 0);
+            
+            // 3. Dibuja la cruz roja del origen (0,0)
+            drawOriginMarker();
+
+            const showId = document.getElementById('showId').checked;
+            const showCoords = document.getElementById('showCoords').checked;
+            
+            // Si el modo origen es automático, calcula el centro (promedio de los barrenos)
+            if (document.getElementById('originMode').value === 'auto' && boxes.length > 0) {
+                let sX=0, sY=0, c=0;
+                boxes.forEach(b => { if(b.ok){ sX+=b.cx; sY+=b.cy; c++; } });
+                if(c>0) origin = { x: sX/c, y: sY/c };
+            }
+
+            let idx = 1;
+            // 4. Dibuja todos los barrenos activos
+            boxes.forEach(box => {
+                if (!box.ok) return;
+                
+                // Estilo del cuadro verde
+                ctx.lineWidth = 2;
+                ctx.strokeStyle = '#00ff00';
+                ctx.fillStyle = 'rgba(0,255,0,0.15)';
+                
+                ctx.beginPath(); ctx.rect(box.x, box.y, box.w, box.h);
+                ctx.stroke(); ctx.fill();
+
+                // Construcción de la etiqueta de texto (ID y/o Coordenadas)
+                let label = "";
+                if(showId) label += `#${idx} `;
+                if(showCoords) {
+                        // Calcula las coordenadas reales aplicando la escala y restando el origen
+                        const realX = (box.cx - origin.x) * scale;
+                        const realY = (box.cy - origin.y) * scale;
+                        label += `(${realX.toFixed(0)}, ${realY.toFixed(0)})`;
+                }
+                
+                // Si se debe mostrar texto, dibuja el fondo negro y las letras verdes
+                if(label) {
+                    ctx.font = 'bold 15px monospace'; 
+                    const textWidth = ctx.measureText(label).width;
+                    const textHeight = 14; 
+                    
+                    const labelX = box.x;
+                    const labelY = box.y - 6;
+
+                    ctx.fillStyle = 'rgba(0, 0, 0, 0.75)';
+                    ctx.fillRect(labelX - 2, labelY - textHeight, textWidth + 4, textHeight + 4);
+
+                    ctx.fillStyle = "#00ff00";
+                    ctx.fillText(label, labelX, labelY);
+                }
+                idx++;
+            });
+        }
+
+        // Función auxiliar para dibujar la mira topográfica (Cruz roja)
+        function drawOriginMarker() {
+            const s=15; ctx.strokeStyle='red'; ctx.lineWidth=2;
+            ctx.beginPath(); 
+            ctx.moveTo(origin.x-s, origin.y); ctx.lineTo(origin.x+s, origin.y);
+            ctx.moveTo(origin.x, origin.y-s); ctx.lineTo(origin.x, origin.y+s);
+            ctx.stroke();
+            ctx.fillStyle='red'; ctx.font='bold 12px Arial'; ctx.fillText("(0,0)", origin.x+5, origin.y-5);
+        }
+
+        // -------------------------------------------------------------------------
+        // EVENTO CLIC EN CANVAS: Para agregar barrenos, borrarlos o fijar el (0,0)
+        // -------------------------------------------------------------------------
+        canvas.addEventListener('mousedown', function(e) {
+            if (!currentImage) return;
+            // Cálculo para transformar las coordenadas de la pantalla a las de la imagen real
+            const r = canvas.getBoundingClientRect();
+            // La matemática del CSS: Calcula la diferencia entre tamaño real y visible
+            const sx = canvas.width/r.width; const sy = canvas.height/r.height;
+            const mx = (e.clientX - r.left)*sx; const my = (e.clientY - r.top)*sy;
+
+            // Si el usuario presionó el botón de "Fijar Cero", actualiza el punto y sale
+            if (isSettingOrigin) {
+                origin = {x:mx, y:my}; document.getElementById('originMode').value='manual';
+                isSettingOrigin=false; canvas.style.cursor='default'; render(); return;
+            }
+
+            // Guarda estado actual para poder usar "Deshacer"
+            saveHistory();
+            
+            // Verifica si el clic fue encima de un barreno existente (para borrarlo)
+            let clicked = -1;
+            for(let i=0; i<boxes.length; i++){
+                let b = boxes[i];
+                if(b.ok && mx>=b.x && mx<=b.x+b.w && my>=b.y && my<=b.y+b.h){
+                    clicked = i; break;
+                }
+            }
+
+            // Lógica principal de modificación humana
+            if(clicked !== -1) boxes.splice(clicked, 1); // Si hizo clic en uno, lo borra
+            else {
+                // Si hizo clic en un lugar vacío, crea un barreno nuevo.
+                // Calcula el tamaño promedio basándose en los otros para que no desentone
+                let aw=30, ah=30, v=boxes.filter(z=>z.ok);
+                if(v.length){ aw=v.reduce((s,z)=>s+z.w,0)/v.length; ah=v.reduce((s,z)=>s+z.h,0)/v.length; }
+                boxes.push({x:mx-aw/2, y:my-ah/2, w:aw, h:ah, cx:mx, cy:my, ok:true, conf:1.0, motivo:'Manual'});
+            }
+            render(); // Actualiza la pantalla
+        });
+
+        // Evento de movimiento del ratón: Muestra un pequeño globo (tooltip) con datos si pasas sobre un barreno
+        canvas.addEventListener('mousemove', e => {
+            if(!currentImage) return;
+            const r=canvas.getBoundingClientRect(); 
+            const sx = canvas.width/r.width; const sy = canvas.height/r.height;
+            const x = (e.clientX - r.left)*sx; const y = (e.clientY - r.top)*sy;
+
+            let h = boxes.find(b => b.ok && x>=b.x && x<=b.x+b.w && y>=b.y && y<=b.y+b.h);
+            if(h){
+                tooltip.style.display='block'; tooltip.style.left=(e.pageX+15)+'px'; tooltip.style.top=(e.pageY+15)+'px';
+                tooltip.innerHTML=`<b>OK</b><br>Conf: ${(h.conf*100).toFixed(0)}%`;
+            } else tooltip.style.display='none';
+        });
+
+        // -------------------------------------------------------------------------
+        // COMUNICACIÓN CON EL SERVIDOR (Flask Backend)
+        // -------------------------------------------------------------------------
+
+        // Función que envía la imagen a la API de Python para que la IA la procese
+        async function processImageFile(file) {
+            loading.style.display = 'flex';
+            const fd = new FormData(); // Paquete de datos que se enviará
+            fd.append('image', file);  // Adjunta la foto
+            fd.append('conf', document.getElementById('confSlider').value); // Adjunta la sensibilidad requerida
+            
+            try {
+                // Petición al servidor (app.py -> ruta /detect)
+                const res = await fetch('/detect', {method:'POST', body:fd});
+                const d = await res.json();
+                if(d.error) throw d.error;
+                
+                // Cargar imagen de fondo y sus medidas reales
+                currentImage = new Image();
+                currentImage.onload = () => {
+                    // El canvas mantiene la resolución nativa original internamente para no perder calidad
+                    canvas.width = currentImage.width; 
+                    canvas.height = currentImage.height;
+                    boxes = [...d.boxes]; // Recibe las coordenadas de la IA
+                    render(); 
+                    loading.style.display = 'none';
+                };
+                currentImage.src = URL.createObjectURL(file);
+            } catch(x) { 
+                alert("Error: " + x); 
+                loading.style.display = 'none'; 
+            }
+        }
+
+        // Listener: Cuando el usuario selecciona un archivo de su PC
+        document.getElementById('imageInput').addEventListener('change', e => {
+            if(!e.target.files[0]) return;
+            document.getElementById('demoSelect').value = ""; // Resetea el selector de demo
+            processImageFile(e.target.files[0]);
+        });
+
+        // Listener: Cuando el usuario elige una imagen demo pre-cargada
+        document.getElementById('demoSelect').addEventListener('change', async e => {
+            const demoUrl = e.target.value;
+            if(!demoUrl) return;
+            
+            document.getElementById('imageInput').value = ""; 
+            loading.style.display = 'flex';
+            
+            try {
+                const response = await fetch(demoUrl);
+                if (!response.ok) throw new Error("Asegúrate de poner la imagen en la carpeta static");
+                const blob = await response.blob();
+                const file = new File([blob], "demo.jpg", { type: blob.type });
+                processImageFile(file);
+            } catch(error) {
+                alert(error.message);
+                loading.style.display = 'none';
+                e.target.value = ""; 
+            }
+        });
+
+        // Actualiza el porcentaje visible al mover la barra de sensibilidad
+        document.getElementById('confSlider').addEventListener('change', function(){
+            document.getElementById('confValue').innerText = Math.round(this.value*100)+"%";
+        });
+
+        // Listener: Botón "GUARDAR" -> Dispara el entrenamiento relámpago en el servidor
+        document.getElementById('btnSave').addEventListener('click', async () => {
+            loading.style.display='flex';
+            try {
+                // Petición a /save enviando los barrenos corregidos
+                await fetch('/save', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({boxes:boxes.filter(b=>b.ok)})});
+                alert('Guardado.');
+            } catch(e){ alert(e); } finally { loading.style.display='none'; }
+        });
+
+        // Listener: Botón "CSV" -> Solicita la exportación topográfica al servidor
+        document.getElementById('btnExport').addEventListener('click', async () => {
+            if(!boxes.length) return;
+            // Construye los parámetros requeridos
+            const body = { boxes:boxes.filter(b=>b.ok), scale:document.getElementById('scaleInput').value, origin_mode:document.getElementById('originMode').value, custom_ox:origin.x, custom_oy:origin.y };
+            
+            // Petición a /export
+            const res = await fetch('/export', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)});
+            
+            // Lógica para descargar automáticamente el archivo resultante en el navegador del usuario
+            const b = await res.blob(); const a = document.createElement('a'); a.href=URL.createObjectURL(b); a.download='data.csv'; a.click();
+        });
+
+        // Prepara el cursor para fijar el origen (0,0) manualmente
+        document.getElementById('btnFijarZero').addEventListener('click', () => {
+            isSettingOrigin=true; canvas.style.cursor='crosshair'; alert('Clic en (0,0)');
+        });
+
+        // Recupera el estado anterior del canvas
+        document.getElementById('btnUndo').addEventListener('click', () => {
+            if(historyStack.length){ boxes=JSON.parse(historyStack.pop()); render(); }
+        });
+        
+        // Función de apoyo para guardar el historial (limita a 20 pasos para no saturar memoria)
+        function saveHistory(){ historyStack.push(JSON.stringify(boxes)); if(historyStack.length>20) historyStack.shift(); }
+        
+        // Redibuja todo si el usuario activa/desactiva las etiquetas
+        document.getElementById('showId').addEventListener('change', render);
+        document.getElementById('showCoords').addEventListener('change', render);
+    </script>
+</body>
+</html>

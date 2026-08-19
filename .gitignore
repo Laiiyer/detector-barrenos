@@ -1,0 +1,12 @@
+__pycache__/
+*.py[cod]
+.env
+.venv/
+best (4).pt
+best_backup.pt
+yolov8n.pt
+nuevos_datos/
+dataset_fast/
+runs/
+temp.jpg
+fast_config.yaml

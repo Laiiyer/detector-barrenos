@@ -1,0 +1,83 @@
+name: orika
+
+services:
+  app:
+    build:
+      context: .
+    restart: unless-stopped
+    init: true
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      ORIKA_DATA_DIR: /data
+      ORIKA_MODEL_PATH: /data/best.pt
+      ORIKA_FALLBACK_MODEL: ${ORIKA_FALLBACK_MODEL:-/data/yolov8n.pt}
+      ORIKA_MAX_UPLOAD_MB: ${ORIKA_MAX_UPLOAD_MB:-50}
+      YOLO_CONFIG_DIR: /data/config
+    volumes:
+      - orika-data:/data
+    expose:
+      - "5000"
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://localhost:5000/status', timeout=3)"
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+    logging:
+      options:
+        max-size: "10m"
+        max-file: "5"
+    networks:
+      - orika-network
+
+  proxy:
+    image: nginx:1.28-alpine
+    restart: unless-stopped
+    init: true
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    command:
+      - /bin/sh
+      - -c
+      - >-
+        (while true; do sleep 3600; nginx -t && nginx -s reload; done) &
+        exec nginx -g 'daemon off;'
+    volumes:
+      - /etc/letsencrypt:/etc/letsencrypt:ro
+      - ./docker/nginx-orika-ip-container.conf:/etc/nginx/conf.d/default.conf:ro
+    tmpfs:
+      - /var/cache/nginx
+      - /var/run
+      - /tmp
+    ports:
+      - "0.0.0.0:${ORIKA_HTTPS_PORT:-8001}:8001"
+    depends_on:
+      app:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - "wget -q --spider --no-check-certificate https://127.0.0.1:8001/status"
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+    logging:
+      options:
+        max-size: "10m"
+        max-file: "5"
+    networks:
+      - orika-network
+
+networks:
+  orika-network:
+    driver: bridge
+
+volumes:
+  orika-data:

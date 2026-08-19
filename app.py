@@ -24,11 +24,16 @@ import sys
 # Usamos rutas absolutas. Esto es vital para que no haya errores de "Archivo no encontrado" 
 # cuando el proyecto se despliegue en un servidor de producción (como AWS EC2 o Linux).
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-MODEL_PATH = os.path.join(BASE_DIR, 'best.pt') # Ruta del modelo de IA entrenado
-SAVE_FOLDER = os.path.join(BASE_DIR, 'nuevos_datos') # Carpeta donde se guardan las correcciones
+DATA_DIR = os.path.abspath(os.getenv('ORIKA_DATA_DIR', BASE_DIR))
+MODEL_PATH = os.path.abspath(os.getenv('ORIKA_MODEL_PATH', os.path.join(DATA_DIR, 'best.pt')))
+FALLBACK_MODEL = os.getenv('ORIKA_FALLBACK_MODEL', 'yolov8n.pt')
+SAVE_FOLDER = os.path.join(DATA_DIR, 'nuevos_datos') # Carpeta donde se guardan las correcciones
+TEMP_PATH = os.path.join(DATA_DIR, 'temp.jpg')
 
 # Inicialización de la aplicación web Flask
 app = Flask(__name__, template_folder=BASE_DIR)
+app.config['MAX_CONTENT_LENGTH'] = int(os.getenv('ORIKA_MAX_UPLOAD_MB', '50')) * 1024 * 1024
+os.makedirs(DATA_DIR, exist_ok=True)
 os.makedirs(SAVE_FOLDER, exist_ok=True) # Crea la carpeta de datos si no existe
 
 # Variables globales para controlar el estado del sistema en la interfaz
@@ -80,7 +85,7 @@ def obtener_modelo():
             print(f"❌ Error: {e}")
             print(f"⚠️  USANDO YOLOV8N (NO DETECTARÁ BARRENOS)")
             print(f"{'='*40}\n")
-            modelo_cargado = YOLO('yolov8n.pt')
+            modelo_cargado = YOLO(FALLBACK_MODEL)
     return modelo_cargado
 
 def calcular_hash_visual(image):
@@ -116,7 +121,7 @@ def entrenamiento_turbo():
     
     try:
         # Prepara una carpeta temporal exclusiva para este entrenamiento rápido
-        dataset_dir = os.path.join(BASE_DIR, "dataset_fast")
+        dataset_dir = os.path.join(DATA_DIR, "dataset_fast")
         if os.path.exists(dataset_dir): shutil.rmtree(dataset_dir)
         os.makedirs(f"{dataset_dir}/train/images", exist_ok=True)
         os.makedirs(f"{dataset_dir}/train/labels", exist_ok=True)
@@ -145,20 +150,20 @@ def entrenamiento_turbo():
                         shutil.copy(txt, f"{dataset_dir}/train/labels/{base}_clon{i}.txt")
         
         # Crea el archivo de configuración YAML requerido por YOLO
-        yaml_file = os.path.join(BASE_DIR, "fast_config.yaml")
+        yaml_file = os.path.join(DATA_DIR, "fast_config.yaml")
         with open(yaml_file, "w") as f: 
             f.write(f"path: {os.path.abspath(dataset_dir)}\ntrain: train/images\nval: train/images\nnc: 1\nnames: ['barreno']")
 
-        modelo_a_usar = MODEL_PATH if os.path.exists(MODEL_PATH) else 'yolov8n.pt'
+        modelo_a_usar = MODEL_PATH if os.path.exists(MODEL_PATH) else FALLBACK_MODEL
         
         # Comando de entrenamiento optimizado (AdamW, bajo número de épocas para velocidad)
-        comando = f'yolo task=detect mode=train data="{yaml_file}" model="{modelo_a_usar}" epochs=20 batch=4 imgsz=640 rect=True optimizer=AdamW lr0=0.001 cos_lr=True workers=0 project="{os.path.join(BASE_DIR, "runs/fast")}" name=modelo_turbo exist_ok=True'
+        comando = f'yolo task=detect mode=train data="{yaml_file}" model="{modelo_a_usar}" epochs=20 batch=4 imgsz=640 rect=True optimizer=AdamW lr0=0.001 cos_lr=True workers=0 project="{os.path.join(DATA_DIR, "runs/fast")}" name=modelo_turbo exist_ok=True'
         
         # Ejecuta el entrenamiento de manera silenciosa en la terminal
         subprocess.run(comando, shell=True, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) 
 
         # Si el entrenamiento tuvo éxito, busca el nuevo "cerebro" y reemplaza al viejo
-        nuevos_weights = glob.glob(f"{BASE_DIR}/runs/fast/modelo_turbo*/weights/best.pt")
+        nuevos_weights = glob.glob(f"{DATA_DIR}/runs/fast/modelo_turbo*/weights/best.pt")
         if nuevos_weights:
             nuevo_cerebro = max(nuevos_weights, key=os.path.getctime)
             time.sleep(0.5)
@@ -206,8 +211,7 @@ def detect():
         img = Image.open(file).convert("RGB")
         w, h = img.size
         # Guardar temporal en ruta absoluta para que la IA la procese
-        temp_path = os.path.join(BASE_DIR, "temp.jpg")
-        img.save(temp_path)
+        img.save(TEMP_PATH)
         
         # --- 🧠 1. MEMORIA FOTOGRÁFICA ---
         # Si la imagen ya fue procesada y corregida antes, carga la respuesta guardada
@@ -302,10 +306,9 @@ def save_data():
     try:
         data = request.json
         boxes = data.get('boxes', [])
-        temp_path = os.path.join(BASE_DIR, "temp.jpg")
-        if not os.path.exists(temp_path): return jsonify({'error': 'No image'}), 400
+        if not os.path.exists(TEMP_PATH): return jsonify({'error': 'No image'}), 400
 
-        img = Image.open(temp_path)
+        img = Image.open(TEMP_PATH)
         h_act = calcular_hash_visual(img)
         
         # Generar nombre único basado en la fecha para el dataset
@@ -373,4 +376,4 @@ if __name__ == '__main__':
     # host='0.0.0.0' permite que la aplicación acepte conexiones externas a través 
     # de internet o red local (fundamental para AWS EC2).
     # debug=False se desactiva para mayor estabilidad en producción.
-    app.run(host='0.0.0.0', port=5000, debug=False, threaded=True)
+    app.run(host='0.0.0.0', port=int(os.getenv('ORIKA_PORT', '5000')), debug=False, threaded=True)

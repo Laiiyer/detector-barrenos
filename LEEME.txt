@@ -1,0 +1,54 @@
+# 🚀 Detector de Barrenos con IA Auto-Aprendizaje
+
+Este software es una plataforma de visión artificial diseñada para ingeniería de minas. Detecta automáticamente barrenos en imágenes aéreas, permite corrección topográfica manual y **aprende de sus propios errores** en tiempo real.
+
+## 📋 Requisitos del Sistema
+- **Sistema Operativo:** Windows 10/11, Linux o MacOS.
+- **Python:** Versión 3.9 o superior.
+- **Hardware:** Se recomienda tarjeta gráfica NVIDIA (GPU) para entrenamiento rápido, pero funciona perfectamente en CPU.
+
+## 🛠️ Instalación
+
+1. **Preparar el entorno:**
+   Abre una terminal en la carpeta del proyecto e instala las dependencias necesarias:
+
+   pip install -r requirements.txt
+
+2. **Verificar Archivos:**
+   Asegúrate de tener la siguiente estructura en la carpeta:
+   - app.py (El motor del sistema)
+   - index.html (La interfaz visual)
+   - best.pt (El cerebro de la IA - si no existe, el sistema descargará uno base)
+   - requirements.txt (Lista de librerías)
+
+## ▶️ Ejecución
+
+1. **Iniciar el Servidor:**
+   En la terminal, ejecuta:
+
+   python app.py
+
+2. **Abrir la Interfaz:**
+   El programa te mostrará una dirección. Abre tu navegador web (Chrome/Edge) y ve a:
+   http://127.0.0.1:5000
+
+## 🎮 Guía de Uso Rápida
+
+1. **Subir Imagen:** Haz clic en "Seleccionar Archivo" y carga una foto aérea de la mina.
+2. **Detección:** La IA marcará los barrenos automáticamente (cajas verdes).
+3. **Corrección Manual (Human-in-the-Loop):**
+   - **Agregar Barreno:** Haz clic izquierdo y arrastra para dibujar una caja verde.
+   - **Borrar Error:** Haz clic derecho sobre una caja para eliminarla.
+4. **Guardar y Entrenar:**
+   - Dale al botón **"💾 GUARDAR"**.
+   - **Magia:** El sistema guardará tus correcciones y lanzará un "Entrenamiento Fantasma" en segundo plano para aprender de esa foto sin detener tu trabajo.
+5. **Topografía y Exportación:**
+   - Define tu escala (Metros por Píxel).
+   - Fija un punto de origen (0,0) con el botón "📍".
+   - Descarga el reporte final con el botón **"📥 CSV"**.
+
+## 🧠 Características Técnicas Avanzadas
+
+- **Memoria Fotográfica:** Si subes una imagen que ya corregiste antes, el sistema la reconoce y carga tus datos en 0.01 segundos.
+- **Oversampling Dinámico:** Si una imagen es difícil, el sistema la clona internamente para forzar a la IA a aprenderla.
+- **Entrenamiento Asíncrono:** Usa hilos paralelos para que puedas seguir trabajando mientras la IA estudia en el fondo.

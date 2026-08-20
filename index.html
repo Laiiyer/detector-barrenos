@@ -1,153 +1,71 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
-    <!-- ============================================================================== -->
-    <!-- INTERFAZ GRÁFICA DEL DETECTOR DE BARRENOS (FRONT-END)                          -->
-    <!-- Este archivo maneja la vista del usuario, la subida de imágenes, el lienzo de  -->
-    <!-- dibujo (canvas) y la comunicación con el servidor (app.py).                    -->
-    <!-- ============================================================================== -->
-    
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Detector Pro - Minverso UI</title>
-    <!-- Importación de iconos (FontAwesome) para los botones -->
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
     
     <style>
-        /* ========================================================================== */
-        /* HOJA DE ESTILOS (CSS) - Define los colores, tamaños y estructura visual    */
-        /* ========================================================================== */
-        
-        /* --- 1. BASE --- */
-        /* Elimina márgenes por defecto, fondo oscuro, y evita que se seleccione texto por accidente */
         body { margin: 0; padding: 0; background-color: #000; font-family: 'Segoe UI', Roboto, Helvetica, sans-serif; overflow: hidden; user-select: none; }
         
-        /* --- 2. HUD (Heads-Up Display) --- */
-        /* Contenedor principal de la barra superior de herramientas */
         .hud-container {
-            background-color: #1a1a1a;
-            height: 100px; 
-            width: 100%;
-            display: grid;
-            grid-template-columns: auto 1fr auto auto auto auto auto; 
-            border-bottom: 2px solid #000;
-            box-sizing: border-box;
+            background-color: #1a1a1a; height: 100px; width: 100%; display: grid;
+            grid-template-columns: auto 1fr auto auto auto auto auto auto; 
+            border-bottom: 2px solid #000; box-sizing: border-box;
         }
 
-        /* --- 3. GRUPOS (CELDAS) --- */
-        /* Cada sección dentro del menú superior (Archivo, Vistas, Topografía, etc.) */
-        .hud-group {
-            display: flex;
-            flex-direction: column;
-            justify-content: center;
-            padding: 0 15px;
-            border-right: 2px solid #444;
-            position: relative;
-            background: #222;
-        }
+        .hud-group { display: flex; flex-direction: column; justify-content: center; padding: 0 15px; border-right: 2px solid #444; position: relative; background: #222; }
         .hud-group:last-child { border-right: none; }
-
-        /* ESPACIADOR (Empuja todo a la derecha para separar el logo de los controles) */
         .hud-spacer { background-color: #1a1a1a; border-right: 2px solid #444; }
 
-        /* --- LOGO GIGANTE --- */
-        .logo-box {
-            background-color: #151515;
-            padding: 0 25px; 
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            border-right: 2px solid #444;
-        }
-        .logo-minverso {
-            height: 90px; 
-            width: auto;
-            object-fit: contain;
-            filter: drop-shadow(0 0 5px rgba(255,255,255,0.15));
-        }
-
-        /* TÍTULOS DE SECCIÓN (Ej: "ARCHIVO", "TOPOGRAFÍA") */
-        .group-label {
-            font-size: 10px; color: #5dade2; text-transform: uppercase; font-weight: 700; letter-spacing: 0.5px; margin-bottom: 6px; display: flex; align-items: center; gap: 5px;
-        }
-
-        /* FILA DE CONTROLES (Agrupa botones e inputs horizontalmente) */
+        .logo-box { background-color: #151515; padding: 0 25px; display: flex; align-items: center; justify-content: center; border-right: 2px solid #444; }
+        .logo-minverso { height: 90px; width: auto; object-fit: contain; filter: drop-shadow(0 0 5px rgba(255,255,255,0.15)); }
+        .group-label { font-size: 10px; color: #5dade2; text-transform: uppercase; font-weight: 700; letter-spacing: 0.5px; margin-bottom: 6px; display: flex; align-items: center; gap: 5px; }
         .control-row { display: flex; align-items: center; gap: 8px; height: 30px; }
 
-        /* --- 4. INPUTS Y BOTONES --- */
-        /* Estilos generales para campos de texto y botones */
         .std-input, .btn { height: 28px; border-radius: 4px; font-size: 12px; border: 1px solid #444; display: flex; align-items: center; justify-content: center; }
-
-        /* Input Archivo y Selector Demo */
         input[type="file"] { font-size: 11px; color: #ccc; width: 170px; }
         input[type="file"]::file-selector-button { background: #eee; border: none; padding: 4px 8px; border-radius: 3px; font-weight: bold; cursor: pointer; margin-right: 8px; }
         .demo-select { background: #111; color: #3498db; border: 1px solid #3498db; width: 90px; cursor: pointer; font-weight: bold; }
-
-        /* Slider de Confianza y Checkboxes */
         input[type="range"] { width: 80px; height: 4px; accent-color: #3498db; cursor: pointer; }
         .check-label { font-size: 11px; color: #ddd; display: flex; align-items: center; gap: 4px; cursor: pointer; }
         input[type="checkbox"] { accent-color: #3498db; transform: scale(1.1); }
-
-        /* Inputs específicos de Topografía (Escala) */
-        .dark-input { background: #111; color: white; text-align: center; width: 40px; }
+        
+        .dark-input { background: #111; color: white; text-align: center; width: 45px; }
         .dark-select { background: #111; color: white; width: 70px; }
-
-        /* Botones de Colores (Exportar, Guardar, etc.) */
+        
         .btn { cursor: pointer; color: white; font-weight: bold; padding: 0 12px; transition: 0.2s; gap: 5px; border: none; }
-        .btn:hover { filter: brightness(1.2); } /* Brillo al pasar el ratón */
+        .btn:hover { filter: brightness(1.2); }
         .btn-red { background-color: #e74c3c; }
         .btn-blue { background-color: #3498db; }
+        .btn-orange { background-color: #e67e22; }
+        .btn-purple { background-color: #9b59b6; }
         .btn-green { background-color: #27ae60; height: 36px; font-size: 13px; padding: 0 25px; }
         .btn-undo { background-color: #555; width: 36px; padding: 0; height: 36px; }
 
-        /* --- 5. CANVAS Y AUTO-AJUSTE --- */
-        /* Contenedor que centra la imagen en la pantalla */
-        #canvas-container { 
-            width: 100%; 
-            height: calc(100vh - 100px); 
-            background: #0d0d0d; 
-            display: flex; 
-            justify-content: center; 
-            align-items: center; 
-            overflow: hidden; /* Evita que salgan barras de scroll */
-        }
-        
-        /* El lienzo donde se dibuja la imagen y los cuadros verdes */
-        #canvas {
-            /* ESTAS 2 LÍNEAS HACEN LA MAGIA DEL AUTO-AJUSTE */
-            max-width: 100%; 
-            max-height: 100%;
-            /* Le damos un toque estético con una sombra para separarlo del fondo negro */
-            box-shadow: 0 0 20px rgba(0,0,0,0.5);
-        }
-
-        /* Pantalla negra de carga ("Procesando imagen...") */
+        #canvas-container { width: 100%; height: calc(100vh - 100px); background: #0d0d0d; display: flex; justify-content: center; align-items: center; overflow: hidden; }
+        #canvas { max-width: 100%; max-height: 100%; box-shadow: 0 0 20px rgba(0,0,0,0.5); }
         #loading { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.8); z-index: 999; display: none; justify-content: center; align-items: center; flex-direction: column; color: white; }
-        /* Pequeña caja de información que sigue al cursor del ratón */
         #tooltip { position: absolute; background: rgba(0,0,0,0.9); border: 1px solid #555; color: white; padding: 5px 8px; border-radius: 4px; font-size: 11px; display: none; pointer-events: none; z-index: 100; }
     </style>
 </head>
 <body>
 
-    <!-- Pantalla de carga superpuesta -->
     <div id="loading">
         <i class="fas fa-satellite-dish fa-spin" style="font-size: 40px; margin-bottom: 15px; color: #3498db;"></i>
         <div>PROCESANDO IMAGEN...</div>
     </div>
     
-    <!-- Tooltip (globo de texto) para mostrar % de confianza -->
     <div id="tooltip"></div>
 
-    <!-- BARRA SUPERIOR DE HERRAMIENTAS (HUD) -->
     <div class="hud-container">
         
         <div class="logo-box">
             <img src="/static/logo/logo.png" alt="Minverso" class="logo-minverso" onerror="this.src=''">
         </div>
-
         <div class="hud-spacer"></div>
 
-        <!-- Sección de carga de archivos -->
         <div class="hud-group">
             <div class="group-label"><i class="fas fa-folder-open"></i> ARCHIVO</div>
             <div class="control-row">
@@ -160,7 +78,6 @@
             </div>
         </div>
 
-        <!-- Slider de sensibilidad de la IA -->
         <div class="hud-group">
             <div class="group-label"><i class="fas fa-robot"></i> IA SENS</div>
             <div class="control-row">
@@ -169,7 +86,6 @@
             </div>
         </div>
 
-        <!-- Checkboxes para mostrar IDs y Coordenadas -->
         <div class="hud-group">
             <div class="group-label"><i class="fas fa-eye"></i> VISTAS</div>
             <div class="control-row" style="gap: 12px;">
@@ -178,22 +94,31 @@
             </div>
         </div>
 
-        <!-- Controles de exportación CSV y Escala Topográfica -->
+        <div class="hud-group">
+            <div class="group-label"><i class="fas fa-arrows-alt"></i> REFERENCIA Y MEDIDAS</div>
+            <div class="control-row" style="justify-content: flex-start; gap: 5px;">
+                <button class="btn btn-blue" id="btnRefX" title="Dibujar línea total horizontal">X</button>
+                <input type="text" id="distX" placeholder="Dist" class="std-input dark-input">
+                <button class="btn btn-orange" id="btnRefY" title="Dibujar línea total vertical">Y</button>
+                <input type="text" id="distY" placeholder="Dist" class="std-input dark-input">
+                <button class="btn btn-purple" id="btnRefP2P" title="Medir distancia automáticamente">P a P</button>
+                <input type="text" id="distP2P" placeholder="Auto" class="std-input dark-input" title="Distancia calculada" readonly style="background-color: #2a2a2a; color: #aaa;">
+            </div>
+        </div>
+
         <div class="hud-group">
             <div class="group-label"><i class="fas fa-ruler-combined"></i> TOPOGRAFÍA</div>
             <div class="control-row" style="justify-content: flex-start; gap: 10px;">
-                <input type="number" id="scaleInput" value="1" class="std-input dark-input" title="Escala">
+                <input type="number" id="scaleInput" value="1" class="std-input dark-input" title="Escala manual">
                 <select id="originMode" class="std-input dark-select">
+                    <option value="manual" selected>Manual</option>
                     <option value="auto">Auto</option>
-                    <option value="manual">Manual</option>
                 </select>
-                <!-- Botón de mira para fijar el origen (0,0) manualmente -->
-                <button class="btn btn-red" id="btnFijarZero" title="Fijar Cero"><i class="fas fa-crosshairs"></i></button>
+                <button class="btn btn-red" id="btnFijarZero" title="Fijar Cero en un Barreno"><i class="fas fa-crosshairs"></i> (0,0)</button>
                 <button class="btn btn-blue" id="btnExport">CSV</button>
             </div>
         </div>
 
-        <!-- Botones de Acción Final (Deshacer y Guardar/Entrenar) -->
         <div class="hud-group">
             <div class="control-row" style="height: 100%; align-items: center; gap: 10px;">
                 <button class="btn btn-undo" id="btnUndo" title="Deshacer"><i class="fas fa-undo"></i></button>
@@ -203,99 +128,153 @@
 
     </div>
 
-    <!-- ZONA DE DIBUJO DE LA IMAGEN -->
     <div id="canvas-container">
         <canvas id="canvas"></canvas>
     </div>
 
-    <!-- ========================================================================== -->
-    <!-- LÓGICA JAVASCRIPT - Maneja la interactividad y conexión con Flask          -->
-    <!-- ========================================================================== -->
     <script>
-        // Variables globales de estado
-        let currentImage = null; // Almacena la imagen cargada
-        let boxes = [];          // Lista de barrenos (cajas) detectados o creados
-        let historyStack = [];   // Historial para el botón "Deshacer"
-        let scale = 1.0;         // Escala de píxeles a metros
-        let origin = { x: 0, y: 0 }; // Coordenadas del punto topográfico (0,0)
-        let isSettingOrigin = false; // Bandera para saber si el usuario está fijando el punto 0
+        let currentImage = null; 
+        let boxes = [];          
+        let historyStack = [];   
+        let origin = { x: 0, y: 0 }; 
+        let originSet = false; 
+        let isSettingOrigin = false; 
         
-        // Elementos del DOM (HTML)
+        let refX = { exists: false, start: {x: 0, y: 0}, end: {x: 0, y: 0} };
+        let refY = { exists: false, start: {x: 0, y: 0}, end: {x: 0, y: 0} };
+        let isDrawingRefX = false;
+        let isDrawingRefY = false;
+        let dragAction = null;
+        let tempPoint = {x: 0, y: 0};
+
+        let p2pState = 0; 
+        let refP2P = { exists: false, p1: null, p2: null };
+
         const canvas = document.getElementById('canvas');
         const ctx = canvas.getContext('2d');
         const tooltip = document.getElementById('tooltip');
         const loading = document.getElementById('loading');
 
-        // Tamaño inicial del lienzo por defecto
         canvas.width = 800; canvas.height = 600;
 
-        // -------------------------------------------------------------------------
-        // FUNCIÓN RENDER: Se encarga de redibujar la imagen y los cuadros verdes 
-        // cada vez que hay un cambio (se agrega o quita un barreno).
-        // -------------------------------------------------------------------------
+        function getClickedBox(mx, my) {
+            for(let i=0; i<boxes.length; i++){
+                let b = boxes[i];
+                if(b.ok && mx>=b.x && mx<=b.x+b.w && my>=b.y && my<=b.y+b.h) return b;
+            }
+            return null;
+        }
+
+        function getScale() {
+            let valX = parseFloat(document.getElementById('distX').value);
+            if (refX.exists && !isNaN(valX) && valX > 0) {
+                let pxDist = Math.abs(refX.end.x - refX.start.x);
+                if (pxDist > 0) return valX / pxDist;
+            }
+            let valY = parseFloat(document.getElementById('distY').value);
+            if (refY.exists && !isNaN(valY) && valY > 0) {
+                let pxDist = Math.abs(refY.end.y - refY.start.y);
+                if (pxDist > 0) return valY / pxDist;
+            }
+            let manualScale = parseFloat(document.getElementById('scaleInput').value);
+            return (!isNaN(manualScale) && manualScale > 0) ? manualScale : 1.0;
+        }
+
         function render() {
             if (!currentImage) return;
-            // 1. Limpia el lienzo
             ctx.clearRect(0, 0, canvas.width, canvas.height);
-            // 2. Dibuja la foto de fondo
             ctx.drawImage(currentImage, 0, 0);
             
-            // 3. Dibuja la cruz roja del origen (0,0)
-            drawOriginMarker();
+            let currentScale = getScale();
 
             const showId = document.getElementById('showId').checked;
             const showCoords = document.getElementById('showCoords').checked;
             
-            // Si el modo origen es automático, calcula el centro (promedio de los barrenos)
             if (document.getElementById('originMode').value === 'auto' && boxes.length > 0) {
                 let sX=0, sY=0, c=0;
                 boxes.forEach(b => { if(b.ok){ sX+=b.cx; sY+=b.cy; c++; } });
-                if(c>0) origin = { x: sX/c, y: sY/c };
+                if(c>0) { origin = { x: sX/c, y: sY/c }; originSet = true; }
             }
 
+            // 1. DIBUJAR LOS BARRENOS PRIMERO (Al fondo)
             let idx = 1;
-            // 4. Dibuja todos los barrenos activos
             boxes.forEach(box => {
                 if (!box.ok) return;
-                
-                // Estilo del cuadro verde
-                ctx.lineWidth = 2;
-                ctx.strokeStyle = '#00ff00';
-                ctx.fillStyle = 'rgba(0,255,0,0.15)';
-                
-                ctx.beginPath(); ctx.rect(box.x, box.y, box.w, box.h);
-                ctx.stroke(); ctx.fill();
+                ctx.lineWidth = 2; ctx.strokeStyle = '#00ff00'; ctx.fillStyle = 'rgba(0,255,0,0.15)';
+                ctx.beginPath(); ctx.rect(box.x, box.y, box.w, box.h); ctx.stroke(); ctx.fill();
 
-                // Construcción de la etiqueta de texto (ID y/o Coordenadas)
                 let label = "";
                 if(showId) label += `#${idx} `;
-                if(showCoords) {
-                        // Calcula las coordenadas reales aplicando la escala y restando el origen
-                        const realX = (box.cx - origin.x) * scale;
-                        const realY = (box.cy - origin.y) * scale;
-                        label += `(${realX.toFixed(0)}, ${realY.toFixed(0)})`;
+                if(showCoords && originSet) { 
+                        const realX = (box.cx - origin.x) * currentScale;
+                        const realY = (box.cy - origin.y) * currentScale;
+                        label += `(${realX.toFixed(1)}, ${realY.toFixed(1)})`;
                 }
                 
-                // Si se debe mostrar texto, dibuja el fondo negro y las letras verdes
-                if(label) {
-                    ctx.font = 'bold 15px monospace'; 
-                    const textWidth = ctx.measureText(label).width;
-                    const textHeight = 14; 
-                    
-                    const labelX = box.x;
-                    const labelY = box.y - 6;
-
-                    ctx.fillStyle = 'rgba(0, 0, 0, 0.75)';
-                    ctx.fillRect(labelX - 2, labelY - textHeight, textWidth + 4, textHeight + 4);
-
-                    ctx.fillStyle = "#00ff00";
-                    ctx.fillText(label, labelX, labelY);
-                }
+                if(label) drawLabel(label, box.x, box.y - 6, "#00ff00", 15);
                 idx++;
             });
+
+            // 2. DIBUJAR LA CRUZ DE ORIGEN
+            if (originSet) drawOriginMarker();
+
+            // 3. DIBUJAR LAS LÍNEAS DE REFERENCIA Y MEDIDAS (Al frente, por encima de los barrenos)
+            ctx.lineWidth = 4;
+            
+            if (refX.exists || dragAction === 'refX') {
+                ctx.strokeStyle = '#3498db'; 
+                ctx.beginPath();
+                let p1 = refX.start; let p2 = (dragAction === 'refX') ? tempPoint : refX.end;
+                ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.stroke();
+                let valX = document.getElementById('distX').value;
+                if(valX) drawLabel(`X: ${valX}`, (p1.x + p2.x)/2, p1.y - 12, '#3498db');
+            }
+            
+            if (refY.exists || dragAction === 'refY') {
+                ctx.strokeStyle = '#e67e22'; 
+                ctx.beginPath();
+                let p1 = refY.start; let p2 = (dragAction === 'refY') ? tempPoint : refY.end;
+                ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.stroke();
+                let valY = document.getElementById('distY').value;
+                if(valY) drawLabel(`Y: ${valY}`, p1.x + 15, (p1.y + p2.y)/2, '#e67e22');
+            }
+
+            if (refP2P.exists || p2pState === 2) {
+                ctx.strokeStyle = '#9b59b6';
+                ctx.beginPath();
+                let p1 = refP2P.p1;
+                let p2 = (p2pState === 2) ? tempPoint : refP2P.p2;
+                ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.stroke();
+
+                ctx.fillStyle = '#9b59b6';
+                ctx.beginPath(); ctx.arc(p1.x, p1.y, 6, 0, 2*Math.PI); ctx.fill();
+                
+                if(p2pState !== 2) {
+                    ctx.beginPath(); ctx.arc(p2.x, p2.y, 6, 0, 2*Math.PI); ctx.fill();
+                    
+                    let pxDist = Math.sqrt(Math.pow(p2.x - p1.x, 2) + Math.pow(p2.y - p1.y, 2));
+                    let realDist = (pxDist * currentScale).toFixed(2);
+                    
+                    document.getElementById('distP2P').value = realDist;
+                    
+                    drawLabel(`P2P: ${realDist}m`, (p1.x + p2.x)/2, (p1.y + p2.y)/2 - 10, '#9b59b6');
+                }
+            }
         }
 
-        // Función auxiliar para dibujar la mira topográfica (Cruz roja)
+        function drawLabel(text, x, y, color, fontSize=16) {
+            ctx.font = `bold ${fontSize}px monospace`; 
+            const textWidth = ctx.measureText(text).width;
+            const textHeight = fontSize * 0.8;
+            let adjustedX = x;
+            if (color === '#9b59b6' || color === '#3498db') adjustedX = x - textWidth/2;
+
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.8)';
+            ctx.fillRect(adjustedX - 4, y - textHeight - 2, textWidth + 8, textHeight + 8);
+            ctx.fillStyle = color; 
+            ctx.fillText(text, adjustedX, y);
+        }
+
         function drawOriginMarker() {
             const s=15; ctx.strokeStyle='red'; ctx.lineWidth=2;
             ctx.beginPath(); 
@@ -305,165 +284,187 @@
             ctx.fillStyle='red'; ctx.font='bold 12px Arial'; ctx.fillText("(0,0)", origin.x+5, origin.y-5);
         }
 
-        // -------------------------------------------------------------------------
-        // EVENTO CLIC EN CANVAS: Para agregar barrenos, borrarlos o fijar el (0,0)
-        // -------------------------------------------------------------------------
         canvas.addEventListener('mousedown', function(e) {
             if (!currentImage) return;
-            // Cálculo para transformar las coordenadas de la pantalla a las de la imagen real
             const r = canvas.getBoundingClientRect();
-            // La matemática del CSS: Calcula la diferencia entre tamaño real y visible
             const sx = canvas.width/r.width; const sy = canvas.height/r.height;
             const mx = (e.clientX - r.left)*sx; const my = (e.clientY - r.top)*sy;
 
-            // Si el usuario presionó el botón de "Fijar Cero", actualiza el punto y sale
             if (isSettingOrigin) {
-                origin = {x:mx, y:my}; document.getElementById('originMode').value='manual';
-                isSettingOrigin=false; canvas.style.cursor='default'; render(); return;
+                let clickedBox = getClickedBox(mx, my);
+                if (clickedBox) {
+                    origin = {x: clickedBox.cx, y: clickedBox.cy};
+                    originSet = true;
+                    document.getElementById('originMode').value = 'manual';
+                    isSettingOrigin = false; canvas.style.cursor = 'default'; render();
+                } else alert('Debes hacer clic sobre un barreno verde.');
+                return; 
             }
 
-            // Guarda estado actual para poder usar "Deshacer"
+            if (p2pState === 1) {
+                let box = getClickedBox(mx, my);
+                if (box) {
+                    refP2P.p1 = {x: box.cx, y: box.cy};
+                    p2pState = 2; tempPoint = {x: mx, y: my};
+                } else alert('Haz clic en el PRIMER barreno.');
+                return;
+            } else if (p2pState === 2) {
+                let box = getClickedBox(mx, my);
+                if (box) {
+                    refP2P.p2 = {x: box.cx, y: box.cy};
+                    refP2P.exists = true; p2pState = 0; canvas.style.cursor = 'default'; render();
+                } else alert('Haz clic en el SEGUNDO barreno.');
+                return;
+            }
+
+            if (isDrawingRefX) { dragAction = 'refX'; refX.start = {x: mx, y: my}; tempPoint = {x: mx, y: my}; return; }
+            if (isDrawingRefY) { dragAction = 'refY'; refY.start = {x: mx, y: my}; tempPoint = {x: mx, y: my}; return; }
+
             saveHistory();
-            
-            // Verifica si el clic fue encima de un barreno existente (para borrarlo)
             let clicked = -1;
             for(let i=0; i<boxes.length; i++){
                 let b = boxes[i];
-                if(b.ok && mx>=b.x && mx<=b.x+b.w && my>=b.y && my<=b.y+b.h){
-                    clicked = i; break;
-                }
+                if(b.ok && mx>=b.x && mx<=b.x+b.w && my>=b.y && my<=b.y+b.h){ clicked = i; break; }
             }
 
-            // Lógica principal de modificación humana
-            if(clicked !== -1) boxes.splice(clicked, 1); // Si hizo clic en uno, lo borra
+            if(clicked !== -1) boxes.splice(clicked, 1); 
             else {
-                // Si hizo clic en un lugar vacío, crea un barreno nuevo.
-                // Calcula el tamaño promedio basándose en los otros para que no desentone
                 let aw=30, ah=30, v=boxes.filter(z=>z.ok);
                 if(v.length){ aw=v.reduce((s,z)=>s+z.w,0)/v.length; ah=v.reduce((s,z)=>s+z.h,0)/v.length; }
                 boxes.push({x:mx-aw/2, y:my-ah/2, w:aw, h:ah, cx:mx, cy:my, ok:true, conf:1.0, motivo:'Manual'});
             }
-            render(); // Actualiza la pantalla
+            render(); 
         });
 
-        // Evento de movimiento del ratón: Muestra un pequeño globo (tooltip) con datos si pasas sobre un barreno
         canvas.addEventListener('mousemove', e => {
             if(!currentImage) return;
             const r=canvas.getBoundingClientRect(); 
             const sx = canvas.width/r.width; const sy = canvas.height/r.height;
             const x = (e.clientX - r.left)*sx; const y = (e.clientY - r.top)*sy;
 
-            let h = boxes.find(b => b.ok && x>=b.x && x<=b.x+b.w && y>=b.y && y<=b.y+b.h);
+            if (dragAction === 'refX') { tempPoint = {x: x, y: refX.start.y}; render(); return; }
+            if (dragAction === 'refY') { tempPoint = {x: refY.start.x, y: y}; render(); return; }
+            if (p2pState === 2) { tempPoint = {x: x, y: y}; render(); return; }
+
+            let h = getClickedBox(x, y);
             if(h){
                 tooltip.style.display='block'; tooltip.style.left=(e.pageX+15)+'px'; tooltip.style.top=(e.pageY+15)+'px';
                 tooltip.innerHTML=`<b>OK</b><br>Conf: ${(h.conf*100).toFixed(0)}%`;
             } else tooltip.style.display='none';
         });
 
-        // -------------------------------------------------------------------------
-        // COMUNICACIÓN CON EL SERVIDOR (Flask Backend)
-        // -------------------------------------------------------------------------
+        window.addEventListener('mouseup', function(e) {
+            if (dragAction === 'refX') {
+                refX.end = { ...tempPoint }; refX.exists = true;
+                isDrawingRefX = false; dragAction = null; canvas.style.cursor = 'default'; render();
+            } else if (dragAction === 'refY') {
+                refY.end = { ...tempPoint }; refY.exists = true;
+                isDrawingRefY = false; dragAction = null; canvas.style.cursor = 'default'; render();
+            }
+        });
 
-        // Función que envía la imagen a la API de Python para que la IA la procese
+        document.getElementById('btnRefX').addEventListener('click', () => {
+            isDrawingRefX = true; isDrawingRefY = false; isSettingOrigin = false; p2pState = 0; canvas.style.cursor = 'crosshair';
+            alert('Haz clic y arrastra para dibujar la referencia TOTAL HORIZONTAL.');
+        });
+        document.getElementById('btnRefY').addEventListener('click', () => {
+            isDrawingRefY = true; isDrawingRefX = false; isSettingOrigin = false; p2pState = 0; canvas.style.cursor = 'crosshair';
+            alert('Haz clic y arrastra para dibujar la referencia TOTAL VERTICAL.');
+        });
+        document.getElementById('btnRefP2P').addEventListener('click', () => {
+            isDrawingRefX = false; isDrawingRefY = false; isSettingOrigin = false; p2pState = 1; canvas.style.cursor = 'crosshair';
+            alert('Haz clic en el PRIMER barreno, y luego en el SEGUNDO barreno para medir la distancia.');
+        });
+
+        document.getElementById('confSlider').addEventListener('change', function(){
+            document.getElementById('confValue').innerText = Math.round(this.value*100)+"%";
+        });
+
+        document.getElementById('distX').addEventListener('input', render);
+        document.getElementById('distY').addEventListener('input', render);
+        document.getElementById('scaleInput').addEventListener('input', render);
+
         async function processImageFile(file) {
             loading.style.display = 'flex';
-            const fd = new FormData(); // Paquete de datos que se enviará
-            fd.append('image', file);  // Adjunta la foto
-            fd.append('conf', document.getElementById('confSlider').value); // Adjunta la sensibilidad requerida
             
             try {
-                // Petición al servidor (app.py -> ruta /detect)
-                const res = await fetch('/detect', {method:'POST', body:fd});
-                const d = await res.json();
-                if(d.error) throw d.error;
+                const fd = new FormData(); 
+                fd.append('image', file);  
+                fd.append('conf', document.getElementById('confSlider').value); 
                 
-                // Cargar imagen de fondo y sus medidas reales
+                const res = await fetch('/detect', {method:'POST', body:fd});
+                if(!res.ok) throw new Error(`El servidor falló (Código ${res.status}). Revisa tu terminal.`);
+                
+                const d = await res.json();
+                if(d.error) throw new Error(d.error);
+                
                 currentImage = new Image();
                 currentImage.onload = () => {
-                    // El canvas mantiene la resolución nativa original internamente para no perder calidad
                     canvas.width = currentImage.width; 
                     canvas.height = currentImage.height;
-                    boxes = [...d.boxes]; // Recibe las coordenadas de la IA
+                    boxes = [...d.boxes]; 
+                    
+                    refX.exists = false; refY.exists = false; refP2P.exists = false;
+                    document.getElementById('distX').value = '';
+                    document.getElementById('distY').value = '';
+                    document.getElementById('distP2P').value = '';
+                    originSet = false; document.getElementById('originMode').value = 'manual';
+
                     render(); 
                     loading.style.display = 'none';
                 };
                 currentImage.src = URL.createObjectURL(file);
             } catch(x) { 
-                alert("Error: " + x); 
+                alert("Error: " + x.message); 
                 loading.style.display = 'none'; 
             }
         }
 
-        // Listener: Cuando el usuario selecciona un archivo de su PC
         document.getElementById('imageInput').addEventListener('change', e => {
-            if(!e.target.files[0]) return;
-            document.getElementById('demoSelect').value = ""; // Resetea el selector de demo
-            processImageFile(e.target.files[0]);
+            if(!e.target.files[0]) return; document.getElementById('demoSelect').value = ""; processImageFile(e.target.files[0]);
         });
 
-        // Listener: Cuando el usuario elige una imagen demo pre-cargada
         document.getElementById('demoSelect').addEventListener('change', async e => {
             const demoUrl = e.target.value;
             if(!demoUrl) return;
-            
-            document.getElementById('imageInput').value = ""; 
-            loading.style.display = 'flex';
-            
+            document.getElementById('imageInput').value = ""; loading.style.display = 'flex';
             try {
                 const response = await fetch(demoUrl);
-                if (!response.ok) throw new Error("Asegúrate de poner la imagen en la carpeta static");
+                if (!response.ok) throw new Error("No se encontró la imagen");
                 const blob = await response.blob();
-                const file = new File([blob], "demo.jpg", { type: blob.type });
-                processImageFile(file);
-            } catch(error) {
-                alert(error.message);
-                loading.style.display = 'none';
-                e.target.value = ""; 
-            }
+                processImageFile(new File([blob], "demo.jpg", { type: blob.type }));
+            } catch(error) { alert(error.message); loading.style.display = 'none'; e.target.value = ""; }
         });
 
-        // Actualiza el porcentaje visible al mover la barra de sensibilidad
-        document.getElementById('confSlider').addEventListener('change', function(){
-            document.getElementById('confValue').innerText = Math.round(this.value*100)+"%";
-        });
-
-        // Listener: Botón "GUARDAR" -> Dispara el entrenamiento relámpago en el servidor
         document.getElementById('btnSave').addEventListener('click', async () => {
             loading.style.display='flex';
             try {
-                // Petición a /save enviando los barrenos corregidos
                 await fetch('/save', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({boxes:boxes.filter(b=>b.ok)})});
                 alert('Guardado.');
             } catch(e){ alert(e); } finally { loading.style.display='none'; }
         });
 
-        // Listener: Botón "CSV" -> Solicita la exportación topográfica al servidor
         document.getElementById('btnExport').addEventListener('click', async () => {
             if(!boxes.length) return;
-            // Construye los parámetros requeridos
-            const body = { boxes:boxes.filter(b=>b.ok), scale:document.getElementById('scaleInput').value, origin_mode:document.getElementById('originMode').value, custom_ox:origin.x, custom_oy:origin.y };
             
-            // Petición a /export
+            let currentScale = getScale();
+            
+            const body = { boxes:boxes.filter(b=>b.ok), scale: currentScale, origin_mode:document.getElementById('originMode').value, custom_ox:origin.x, custom_oy:origin.y };
             const res = await fetch('/export', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)});
-            
-            // Lógica para descargar automáticamente el archivo resultante en el navegador del usuario
             const b = await res.blob(); const a = document.createElement('a'); a.href=URL.createObjectURL(b); a.download='data.csv'; a.click();
         });
 
-        // Prepara el cursor para fijar el origen (0,0) manualmente
         document.getElementById('btnFijarZero').addEventListener('click', () => {
-            isSettingOrigin=true; canvas.style.cursor='crosshair'; alert('Clic en (0,0)');
+            isSettingOrigin=true; isDrawingRefX=false; isDrawingRefY=false; p2pState = 0; canvas.style.cursor='crosshair'; 
+            alert('Haz clic EXACTAMENTE SOBRE UN BARRENO VERDE para fijar el origen (0,0).');
         });
 
-        // Recupera el estado anterior del canvas
         document.getElementById('btnUndo').addEventListener('click', () => {
             if(historyStack.length){ boxes=JSON.parse(historyStack.pop()); render(); }
         });
         
-        // Función de apoyo para guardar el historial (limita a 20 pasos para no saturar memoria)
         function saveHistory(){ historyStack.push(JSON.stringify(boxes)); if(historyStack.length>20) historyStack.shift(); }
         
-        // Redibuja todo si el usuario activa/desactiva las etiquetas
         document.getElementById('showId').addEventListener('change', render);
         document.getElementById('showCoords').addEventListener('change', render);
     </script>

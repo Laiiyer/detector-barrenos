@@ -10,16 +10,18 @@
         body { margin: 0; padding: 0; background-color: #000; font-family: 'Segoe UI', Roboto, Helvetica, sans-serif; overflow: hidden; user-select: none; }
         
         .hud-container {
-            background-color: #1a1a1a; height: 100px; width: 100%; display: grid;
-            grid-template-columns: auto 1fr auto auto auto auto auto auto; 
+            background-color: #1a1a1a; height: 100px; width: 100%; display: flex;
+            overflow-x: auto; overflow-y: hidden; white-space: nowrap;
             border-bottom: 2px solid #000; box-sizing: border-box;
+            -webkit-overflow-scrolling: touch;
         }
+        .hud-container::-webkit-scrollbar { height: 4px; }
+        .hud-container::-webkit-scrollbar-thumb { background: #444; border-radius: 2px; }
 
-        .hud-group { display: flex; flex-direction: column; justify-content: center; padding: 0 15px; border-right: 2px solid #444; position: relative; background: #222; }
-        .hud-group:last-child { border-right: none; }
-        .hud-spacer { background-color: #1a1a1a; border-right: 2px solid #444; }
+        .hud-group { display: inline-flex; flex-direction: column; justify-content: center; padding: 0 15px; border-right: 2px solid #444; position: relative; background: #222; flex-shrink: 0; height: 100%; box-sizing: border-box; }
+        .hud-spacer { background-color: #1a1a1a; border-right: 2px solid #444; flex-shrink: 0; width: 10px; }
 
-        .logo-box { background-color: #151515; padding: 0 25px; display: flex; align-items: center; justify-content: center; border-right: 2px solid #444; }
+        .logo-box { background-color: #151515; padding: 0 25px; display: inline-flex; align-items: center; justify-content: center; border-right: 2px solid #444; flex-shrink: 0; height: 100%; }
         .logo-minverso { height: 90px; width: auto; object-fit: contain; filter: drop-shadow(0 0 5px rgba(255,255,255,0.15)); }
         .group-label { font-size: 10px; color: #5dade2; text-transform: uppercase; font-weight: 700; letter-spacing: 0.5px; margin-bottom: 6px; display: flex; align-items: center; gap: 5px; }
         .control-row { display: flex; align-items: center; gap: 8px; height: 30px; }
@@ -44,8 +46,10 @@
         .btn-green { background-color: #27ae60; height: 36px; font-size: 13px; padding: 0 25px; }
         .btn-undo { background-color: #555; width: 36px; padding: 0; height: 36px; }
 
-        #canvas-container { width: 100%; height: calc(100vh - 100px); background: #0d0d0d; display: flex; justify-content: center; align-items: center; overflow: hidden; }
-        #canvas { max-width: 100%; max-height: 100%; box-shadow: 0 0 20px rgba(0,0,0,0.5); }
+        #canvas-container { width: 100%; height: calc(100vh - 100px); background: #0d0d0d; display: flex; justify-content: center; align-items: center; overflow: hidden; position: relative; touch-action: none; }
+        #canvas { display: block; cursor: grab; position: absolute; }
+        #canvas:active { cursor: grabbing; }
+
         #loading { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.8); z-index: 999; display: none; justify-content: center; align-items: center; flex-direction: column; color: white; }
         #tooltip { position: absolute; background: rgba(0,0,0,0.9); border: 1px solid #555; color: white; padding: 5px 8px; border-radius: 4px; font-size: 11px; display: none; pointer-events: none; z-index: 100; }
     </style>
@@ -60,7 +64,6 @@
     <div id="tooltip"></div>
 
     <div class="hud-container">
-        
         <div class="logo-box">
             <img src="/static/logo/logo.png" alt="Minverso" class="logo-minverso" onerror="this.src=''">
         </div>
@@ -115,6 +118,7 @@
                     <option value="auto">Auto</option>
                 </select>
                 <button class="btn btn-red" id="btnFijarZero" title="Fijar Cero en un Barreno"><i class="fas fa-crosshairs"></i> (0,0)</button>
+                <button class="btn btn-blue" id="btnResetZoom" title="Restablecer Zoom y Centrar Imagen"><i class="fas fa-expand"></i></button>
                 <button class="btn btn-blue" id="btnExport">CSV</button>
             </div>
         </div>
@@ -125,7 +129,6 @@
                 <button class="btn btn-green" id="btnSave"><i class="fas fa-save"></i> GUARDAR</button>
             </div>
         </div>
-
     </div>
 
     <div id="canvas-container">
@@ -150,12 +153,54 @@
         let p2pState = 0; 
         let refP2P = { exists: false, p1: null, p2: null };
 
+        let zoomScale = 1.0;
+        let panX = 0;
+        let panY = 0;
+        let isDragging = false;
+        let startX = 0;
+        let startY = 0;
+        let touchStartDist = 0;
+
+        const container = document.getElementById('canvas-container');
         const canvas = document.getElementById('canvas');
         const ctx = canvas.getContext('2d');
         const tooltip = document.getElementById('tooltip');
         const loading = document.getElementById('loading');
 
         canvas.width = 800; canvas.height = 600;
+
+        function resetView() {
+            if (!currentImage) return;
+            const containerW = container.clientWidth;
+            const containerH = container.clientHeight;
+            
+            canvas.width = currentImage.width;
+            canvas.height = currentImage.height;
+
+            const scaleX = containerW / currentImage.width;
+            const scaleY = containerH / currentImage.height;
+            zoomScale = Math.min(scaleX, scaleY) * 0.95;
+            
+            // Cálculo absoluto centrado respecto al contenedor
+            panX = (containerW - currentImage.width * zoomScale) / 2;
+            panY = (containerH - currentImage.height * zoomScale) / 2;
+            
+            canvas.style.width = (currentImage.width * zoomScale) + 'px';
+            canvas.style.height = (currentImage.height * zoomScale) + 'px';
+            canvas.style.left = panX + 'px';
+            canvas.style.top = panY + 'px';
+            canvas.style.transform = 'none';
+            render();
+        }
+
+        document.getElementById('btnResetZoom').addEventListener('click', resetView);
+
+        function getCanvasCoordinates(clientX, clientY) {
+            const rect = canvas.getBoundingClientRect();
+            const x = (clientX - rect.left) * (canvas.width / rect.width);
+            const y = (clientY - rect.top) * (canvas.height / rect.height);
+            return { x, y };
+        }
 
         function getClickedBox(mx, my) {
             for(let i=0; i<boxes.length; i++){
@@ -196,11 +241,12 @@
                 if(c>0) { origin = { x: sX/c, y: sY/c }; originSet = true; }
             }
 
-            // 1. DIBUJAR LOS BARRENOS PRIMERO (Al fondo)
             let idx = 1;
             boxes.forEach(box => {
                 if (!box.ok) return;
-                ctx.lineWidth = 2; ctx.strokeStyle = '#00ff00'; ctx.fillStyle = 'rgba(0,255,0,0.15)';
+                ctx.lineWidth = Math.max(1.5, 2 / zoomScale); 
+                ctx.strokeStyle = '#00ff00'; 
+                ctx.fillStyle = 'rgba(0,255,0,0.15)';
                 ctx.beginPath(); ctx.rect(box.x, box.y, box.w, box.h); ctx.stroke(); ctx.fill();
 
                 let label = "";
@@ -211,15 +257,13 @@
                         label += `(${realX.toFixed(1)}, ${realY.toFixed(1)})`;
                 }
                 
-                if(label) drawLabel(label, box.x, box.y - 6, "#00ff00", 15);
+                if(label) drawLabel(label, box.x, box.y - 6, "#00ff00", 14);
                 idx++;
             });
 
-            // 2. DIBUJAR LA CRUZ DE ORIGEN
             if (originSet) drawOriginMarker();
 
-            // 3. DIBUJAR LAS LÍNEAS DE REFERENCIA Y MEDIDAS (Al frente, por encima de los barrenos)
-            ctx.lineWidth = 4;
+            ctx.lineWidth = Math.max(2, 4 / zoomScale);
             
             if (refX.exists || dragAction === 'refX') {
                 ctx.strokeStyle = '#3498db'; 
@@ -227,7 +271,7 @@
                 let p1 = refX.start; let p2 = (dragAction === 'refX') ? tempPoint : refX.end;
                 ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.stroke();
                 let valX = document.getElementById('distX').value;
-                if(valX) drawLabel(`X: ${valX}`, (p1.x + p2.x)/2, p1.y - 12, '#3498db');
+                if(valX) drawLabel(`X: ${valX}`, (p1.x + p2.x)/2, p1.y - 12/zoomScale, '#3498db', 14);
             }
             
             if (refY.exists || dragAction === 'refY') {
@@ -236,7 +280,7 @@
                 let p1 = refY.start; let p2 = (dragAction === 'refY') ? tempPoint : refY.end;
                 ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.stroke();
                 let valY = document.getElementById('distY').value;
-                if(valY) drawLabel(`Y: ${valY}`, p1.x + 15, (p1.y + p2.y)/2, '#e67e22');
+                if(valY) drawLabel(`Y: ${valY}`, p1.x + 15/zoomScale, (p1.y + p2.y)/2, '#e67e22', 14);
             }
 
             if (refP2P.exists || p2pState === 2) {
@@ -246,49 +290,175 @@
                 let p2 = (p2pState === 2) ? tempPoint : refP2P.p2;
                 ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.stroke();
 
+                let radiusMark = 6 / zoomScale;
                 ctx.fillStyle = '#9b59b6';
-                ctx.beginPath(); ctx.arc(p1.x, p1.y, 6, 0, 2*Math.PI); ctx.fill();
+                ctx.beginPath(); ctx.arc(p1.x, p1.y, radiusMark, 0, 2*Math.PI); ctx.fill();
                 
                 if(p2pState !== 2) {
-                    ctx.beginPath(); ctx.arc(p2.x, p2.y, 6, 0, 2*Math.PI); ctx.fill();
+                    ctx.beginPath(); ctx.arc(p2.x, p2.y, radiusMark, 0, 2*Math.PI); ctx.fill();
                     
                     let pxDist = Math.sqrt(Math.pow(p2.x - p1.x, 2) + Math.pow(p2.y - p1.y, 2));
                     let realDist = (pxDist * currentScale).toFixed(2);
                     
                     document.getElementById('distP2P').value = realDist;
                     
-                    drawLabel(`P2P: ${realDist}m`, (p1.x + p2.x)/2, (p1.y + p2.y)/2 - 10, '#9b59b6');
+                    drawLabel(`P2P: ${realDist}m`, (p1.x + p2.x)/2, (p1.y + p2.y)/2 - 10/zoomScale, '#9b59b6', 14);
                 }
             }
         }
 
-        function drawLabel(text, x, y, color, fontSize=16) {
-            ctx.font = `bold ${fontSize}px monospace`; 
+        function drawLabel(text, x, y, color, baseFontSize=14) {
+            let adjustedFontSize = Math.max(10, baseFontSize / Math.sqrt(zoomScale));
+            ctx.font = `bold ${adjustedFontSize}px monospace`; 
             const textWidth = ctx.measureText(text).width;
-            const textHeight = fontSize * 0.8;
+            const textHeight = adjustedFontSize * 0.8;
             let adjustedX = x;
             if (color === '#9b59b6' || color === '#3498db') adjustedX = x - textWidth/2;
 
-            ctx.fillStyle = 'rgba(0, 0, 0, 0.8)';
-            ctx.fillRect(adjustedX - 4, y - textHeight - 2, textWidth + 8, textHeight + 8);
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.85)';
+            ctx.fillRect(adjustedX - (4/zoomScale), y - textHeight - (2/zoomScale), textWidth + (8/zoomScale), textHeight + (8/zoomScale));
             ctx.fillStyle = color; 
             ctx.fillText(text, adjustedX, y);
         }
 
         function drawOriginMarker() {
-            const s=15; ctx.strokeStyle='red'; ctx.lineWidth=2;
+            const s = 15 / zoomScale; 
+            ctx.strokeStyle = 'red'; 
+            ctx.lineWidth = Math.max(1.5, 2 / zoomScale);
             ctx.beginPath(); 
             ctx.moveTo(origin.x-s, origin.y); ctx.lineTo(origin.x+s, origin.y);
             ctx.moveTo(origin.x, origin.y-s); ctx.lineTo(origin.x, origin.y+s);
             ctx.stroke();
-            ctx.fillStyle='red'; ctx.font='bold 12px Arial'; ctx.fillText("(0,0)", origin.x+5, origin.y-5);
+            ctx.fillStyle = 'red'; 
+            ctx.font = `bold ${Math.max(10, 12 / zoomScale)}px Arial`; 
+            ctx.fillText("(0,0)", origin.x + (5/zoomScale), origin.y - (5/zoomScale));
         }
 
-        canvas.addEventListener('mousedown', function(e) {
+        container.addEventListener('wheel', (e) => {
             if (!currentImage) return;
-            const r = canvas.getBoundingClientRect();
-            const sx = canvas.width/r.width; const sy = canvas.height/r.height;
-            const mx = (e.clientX - r.left)*sx; const my = (e.clientY - r.top)*sy;
+            e.preventDefault();
+            
+            const zoomFactor = 1.15;
+            const rect = canvas.getBoundingClientRect();
+            const mouseX = e.clientX - rect.left;
+            const mouseY = e.clientY - rect.top;
+
+            const oldZoom = zoomScale;
+            if (e.deltaY < 0) {
+                zoomScale *= zoomFactor;
+            } else {
+                zoomScale /= zoomFactor;
+            }
+            zoomScale = Math.max(0.1, Math.min(zoomScale, 20));
+
+            panX = mouseX - (mouseX - panX) * (zoomScale / oldZoom);
+            panY = mouseY - (mouseY - panY) * (zoomScale / oldZoom);
+
+            canvas.style.width = (currentImage.width * zoomScale) + 'px';
+            canvas.style.height = (currentImage.height * zoomScale) + 'px';
+            canvas.style.left = panX + 'px';
+            canvas.style.top = panY + 'px';
+        }, { passive: false });
+
+        container.addEventListener('mousedown', (e) => {
+            if (!currentImage) return;
+            if (e.button === 1 || (e.button === 0 && (e.altKey || isDrawingRefX || isDrawingRefY || p2pState > 0 || isSettingOrigin))) {
+                return;
+            }
+            isDragging = true;
+            startX = e.clientX - panX;
+            startY = e.clientY - panY;
+        });
+
+        container.addEventListener('touchstart', (e) => {
+            if (!currentImage) return;
+            if (e.touches.length === 1 && !(isDrawingRefX || isDrawingRefY || p2pState > 0 || isSettingOrigin)) {
+                isDragging = true;
+                startX = e.touches[0].clientX - panX;
+                startY = e.touches[0].clientY - panY;
+            } else if (e.touches.length === 2) {
+                isDragging = false;
+                touchStartDist = Math.hypot(
+                    e.touches[0].clientX - e.touches[1].clientX,
+                    e.touches[0].clientY - e.touches[1].clientY
+                );
+            }
+        }, { passive: true });
+
+        window.addEventListener('touchmove', (e) => {
+            if (!currentImage) return;
+            if (isDragging && e.touches.length === 1) {
+                panX = e.touches[0].clientX - startX;
+                panY = e.touches[0].clientY - startY;
+                canvas.style.left = panX + 'px';
+                canvas.style.top = panY + 'px';
+            } else if (e.touches.length === 2) {
+                const dist = Math.hypot(
+                    e.touches[0].clientX - e.touches[1].clientX,
+                    e.touches[0].clientY - e.touches[1].clientY
+                );
+                if (touchStartDist > 0) {
+                    const factor = dist / touchStartDist;
+                    zoomScale = Math.max(0.1, Math.min(zoomScale * factor, 20));
+                    touchStartDist = dist;
+
+                    canvas.style.width = (currentImage.width * zoomScale) + 'px';
+                    canvas.style.height = (currentImage.height * zoomScale) + 'px';
+                }
+            }
+        }, { passive: true });
+
+        window.addEventListener('touchend', () => {
+            isDragging = false;
+            touchStartDist = 0;
+        });
+
+        window.addEventListener('mousemove', (e) => {
+            if (!currentImage) return;
+            
+            if (isDragging) {
+                panX = e.clientX - startX;
+                panY = e.clientY - startY;
+                canvas.style.left = panX + 'px';
+                canvas.style.top = panY + 'px';
+                return;
+            }
+
+            const coords = getCanvasCoordinates(e.clientX, e.clientY);
+            const mx = coords.x;
+            const my = coords.y;
+
+            if (dragAction === 'refX') { tempPoint = {x: mx, y: refX.start.y}; render(); return; }
+            if (dragAction === 'refY') { tempPoint = {x: refY.start.x, y: my}; render(); return; }
+            if (p2pState === 2) { tempPoint = {x: mx, y: my}; render(); return; }
+
+            let h = getClickedBox(mx, my);
+            if(h){
+                tooltip.style.display='block'; tooltip.style.left=(e.clientX+15)+'px'; tooltip.style.top=(e.clientY+15)+'px';
+                tooltip.innerHTML=`<b>OK</b><br>Conf: ${(h.conf*100).toFixed(0)}%`;
+            } else tooltip.style.display='none';
+        });
+
+        window.addEventListener('mouseup', (e) => {
+            isDragging = false;
+            if (dragAction === 'refX') {
+                const coords = getCanvasCoordinates(e.clientX, e.clientY);
+                refX.end = { x: coords.x, y: refX.start.y }; 
+                refX.exists = true;
+                isDrawingRefX = false; dragAction = null; canvas.style.cursor = 'default'; render();
+            } else if (dragAction === 'refY') {
+                const coords = getCanvasCoordinates(e.clientX, e.clientY);
+                refY.end = { x: refY.start.x, y: coords.y }; 
+                refY.exists = true;
+                isDrawingRefY = false; dragAction = null; canvas.style.cursor = 'default'; render();
+            }
+        });
+
+        canvas.addEventListener('click', function(e) {
+            if (!currentImage || isDragging) return;
+            const coords = getCanvasCoordinates(e.clientX, e.clientY);
+            const mx = coords.x;
+            const my = coords.y;
 
             if (isSettingOrigin) {
                 let clickedBox = getClickedBox(mx, my);
@@ -297,7 +467,7 @@
                     originSet = true;
                     document.getElementById('originMode').value = 'manual';
                     isSettingOrigin = false; canvas.style.cursor = 'default'; render();
-                } else alert('Debes hacer clic sobre un barreno verde.');
+                } else alert('Haz clic sobre un barreno verde.');
                 return; 
             }
 
@@ -336,33 +506,6 @@
             render(); 
         });
 
-        canvas.addEventListener('mousemove', e => {
-            if(!currentImage) return;
-            const r=canvas.getBoundingClientRect(); 
-            const sx = canvas.width/r.width; const sy = canvas.height/r.height;
-            const x = (e.clientX - r.left)*sx; const y = (e.clientY - r.top)*sy;
-
-            if (dragAction === 'refX') { tempPoint = {x: x, y: refX.start.y}; render(); return; }
-            if (dragAction === 'refY') { tempPoint = {x: refY.start.x, y: y}; render(); return; }
-            if (p2pState === 2) { tempPoint = {x: x, y: y}; render(); return; }
-
-            let h = getClickedBox(x, y);
-            if(h){
-                tooltip.style.display='block'; tooltip.style.left=(e.pageX+15)+'px'; tooltip.style.top=(e.pageY+15)+'px';
-                tooltip.innerHTML=`<b>OK</b><br>Conf: ${(h.conf*100).toFixed(0)}%`;
-            } else tooltip.style.display='none';
-        });
-
-        window.addEventListener('mouseup', function(e) {
-            if (dragAction === 'refX') {
-                refX.end = { ...tempPoint }; refX.exists = true;
-                isDrawingRefX = false; dragAction = null; canvas.style.cursor = 'default'; render();
-            } else if (dragAction === 'refY') {
-                refY.end = { ...tempPoint }; refY.exists = true;
-                isDrawingRefY = false; dragAction = null; canvas.style.cursor = 'default'; render();
-            }
-        });
-
         document.getElementById('btnRefX').addEventListener('click', () => {
             isDrawingRefX = true; isDrawingRefY = false; isSettingOrigin = false; p2pState = 0; canvas.style.cursor = 'crosshair';
             alert('Haz clic y arrastra para dibujar la referencia TOTAL HORIZONTAL.');
@@ -386,7 +529,6 @@
 
         async function processImageFile(file) {
             loading.style.display = 'flex';
-            
             try {
                 const fd = new FormData(); 
                 fd.append('image', file);  
@@ -400,16 +542,14 @@
                 
                 currentImage = new Image();
                 currentImage.onload = () => {
-                    canvas.width = currentImage.width; 
-                    canvas.height = currentImage.height;
                     boxes = [...d.boxes]; 
-                    
                     refX.exists = false; refY.exists = false; refP2P.exists = false;
                     document.getElementById('distX').value = '';
                     document.getElementById('distY').value = '';
                     document.getElementById('distP2P').value = '';
                     originSet = false; document.getElementById('originMode').value = 'manual';
 
+                    resetView();
                     render(); 
                     loading.style.display = 'none';
                 };
@@ -446,9 +586,7 @@
 
         document.getElementById('btnExport').addEventListener('click', async () => {
             if(!boxes.length) return;
-            
             let currentScale = getScale();
-            
             const body = { boxes:boxes.filter(b=>b.ok), scale: currentScale, origin_mode:document.getElementById('originMode').value, custom_ox:origin.x, custom_oy:origin.y };
             const res = await fetch('/export', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)});
             const b = await res.blob(); const a = document.createElement('a'); a.href=URL.createObjectURL(b); a.download='data.csv'; a.click();
